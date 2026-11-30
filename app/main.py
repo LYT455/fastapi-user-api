@@ -6,7 +6,11 @@ from app.database import engine, get_db
 from app.security import verify_password, create_access_token
 from app.redis_client import redis_client
 import json
+import logging
 import requests
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 # 1. 导入刚才抽离出来的鉴权依赖
 from app.dependencies import get_current_user, oauth2_scheme
@@ -45,31 +49,38 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 # 受保护的用户信息接口
 @app.get("/users/me", response_model=schemas.UserResponse, tags=["用户管理"])
 def read_users_me(current_user: models.User = Depends(get_current_user)):
-    # 1. 尝试从 Redis 中获取缓存
     cache_key = f"user_info:{current_user.email}"
-    cached_data = redis_client.get(cache_key)
 
-    if cached_data:
-        print(f">>> 命中 Redis 缓存！直接返回数据。")
-        return json.loads(cached_data)
+    # 1. 查缓存
+    try:
+        cached_data = redis_client.get(cache_key)
+        if cached_data:
+            logger.info(">>> 命中 Redis 缓存！")
+            # 直接返回 JSON，FastAPI 会通过 response_model 进行校验和过滤
+            return json.loads(cached_data)
+    except Exception as e:
+        # 不再 pass，记录日志，实现优雅降级
+        logger.error(f"Redis 读取异常，已降级查库: {e}")
 
-    print(f">>> 未命中缓存，从 MySQL 查询数据并写入 Redis。")
+    # 2. 查数据库（未命中）
+    logger.info(">>> 未命中缓存，从 MySQL 查询并回填 Redis")
 
-    # 2. 如果 Redis 没有，则组装返回数据（这是 MySQL 查出来的）
-    user_data = {
-        "id": current_user.id,
-        "email": current_user.email,
-        "name": current_user.name
-    }
+    # 直接返回 current_user（它本身就是一个 ORM 对象，FastAPI 会自动处理）
+    # 这样命中缓存和未命中缓存，最终返回给前端的结构完全一致
 
-    # 3. 写入 Redis，并设置过期时间为 60 秒 (防止缓存雪崩)
-    redis_client.setex(
-        name=cache_key,
-        time=60,
-        value=json.dumps(user_data)
-    )
+    # 3. 写入缓存（异步逻辑或同步均可，这里用同步）
+    try:
+        # 构造与 UserResponse 完全一致的数据结构
+        user_data = {
+            "id": current_user.id,
+            "email": current_user.email,
+            "name": current_user.name
+        }
+        redis_client.setex(name=cache_key, time=60, value=json.dumps(user_data))
+    except Exception as e:
+        logger.error(f"Redis 写入异常，忽略: {e}")
 
-    return user_data
+    return current_user
 
 # 受保护的 AI 对话接口
 @app.post("/chat", tags=["AI 对话"])

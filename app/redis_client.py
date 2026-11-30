@@ -1,13 +1,23 @@
 import redis
+import logging
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 
-print("正在尝试连接 Docker 中的真实 Redis...")
+logger = logging.getLogger(__name__)
 
-# 连接本地 6379 端口，真实 Redis 不需要 decode_responses 的模拟参数
-redis_client = redis.Redis(host='127.0.0.1', port=6379, db=0, decode_responses=True)
+# 超时之外必须关掉默认重试，否则 redis-py 8.x 会重试 3 次 + 指数退避，
+# 2 秒的超时会被放大成 25 秒以上，接口照样卡死
+redis_client = redis.Redis(
+    host='127.0.0.1',
+    port=6379,
+    db=0,
+    decode_responses=True,
+    socket_timeout=2,
+    socket_connect_timeout=2,
+    retry=Retry(NoBackoff(), 0),
+    health_check_interval=30
+)
 
-# 验证一下有没有连上
-try:
-    redis_client.ping()
-    print("✅ 成功连接到真实的 Redis 服务！")
-except Exception as e:
-    print(f"❌ Redis 连接失败: {e}")
+
+def get_redis():
+    return redis_client
