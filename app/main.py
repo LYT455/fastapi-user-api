@@ -86,7 +86,7 @@ def read_users_me(current_user: models.User = Depends(get_current_user)):
 @app.post("/chat", tags=["AI 对话"])
 def chat_with_ai(request: schemas.ChatRequest, current_user: models.User = Depends(get_current_user)):
     # ⚠️ 填上你真实的 DeepSeek Key
-    API_KEY ="sk-60e53f9132214d64b28a445ff3d35ce2"
+    API_KEY ="sk-你真实的key"
     url = "https://api.deepseek.com/chat/completions"
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
     data = {"model": "deepseek-chat", "messages": [{"role": "user", "content": request.prompt}]}
