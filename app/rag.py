@@ -77,7 +77,7 @@ def rag_chat(request: RagRequest, current_user: models.User = Depends(get_curren
     context = "\n".join(retrieved_chunks)
 
     # 5. 构造防注入的 Prompt
-    API_KEY ="sk-60e53f9132214d64b28a445ff3d35ce2"
+    API_KEY ="sk-你真实的key"
     url = "https://api.deepseek.com/chat/completions"
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
 
